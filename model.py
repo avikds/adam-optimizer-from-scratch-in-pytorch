@@ -388,3 +388,121 @@ class AdaGrad(torch.optim.Optimizer):
 
         return loss
 
+# Step 6 - AdaMax
+class AdaMax(torch.optim.Optimizer):
+    def __init__(self, params, lr=2e-3, betas=(0.9, 0.999), eps=1e-8):
+        """Initialize AdaMax with the specified hyperparameters.
+
+        Args:
+            params: Iterable of parameters to optimize.
+            lr: Learning rate.
+            betas: Coefficients for the first moment and infinity norm.
+            eps: Small constant for numerical stability.
+        """
+
+        # Validate the hyperparameters.
+        if lr < 0.0:
+            raise ValueError("Learning rate must be non-negative.")
+
+        if eps < 0.0:
+            raise ValueError("Epsilon must be non-negative.")
+
+        beta1, beta2 = betas
+
+        if not 0.0 <= beta1 < 1.0:
+            raise ValueError("beta1 must be in the range [0, 1).")
+
+        if not 0.0 <= beta2 < 1.0:
+            raise ValueError("beta2 must be in the range [0, 1).")
+
+        # Store hyperparameters as parameter-group defaults.
+        defaults = dict(
+            lr=lr,
+            betas=betas,
+            eps=eps
+        )
+
+        super().__init__(params, defaults)
+
+    @torch.no_grad()
+    def step(self, closure=None):
+        """Perform one AdaMax optimization step.
+
+        Updates the first moment and the exponentially weighted
+        infinity norm before updating the model parameters.
+
+        Args:
+            closure: Optional closure that reevaluates the model
+                and returns the loss.
+
+        Returns:
+            The loss returned by the closure, or None if no closure
+            was provided.
+        """
+
+        # Evaluate the closure with gradients enabled, if provided.
+        loss = None
+
+        if closure is not None:
+            with torch.enable_grad():
+                loss = closure()
+
+        # Iterate through all parameter groups.
+        for group in self.param_groups:
+            lr = group["lr"]
+            beta1, beta2 = group["betas"]
+            eps = group["eps"]
+
+            # Process each parameter in the current group.
+            for p in group["params"]:
+
+                # Skip parameters without gradients.
+                if p.grad is None:
+                    continue
+
+                grad = p.grad
+
+                if grad.is_sparse:
+                    raise RuntimeError(
+                        "AdaMax does not support sparse gradients."
+                    )
+
+                # Retrieve the optimizer state for this parameter.
+                state = self.state[p]
+
+                # Initialize the state on the first update.
+                if len(state) == 0:
+                    state["step"] = 0
+                    state["m"] = torch.zeros_like(p)
+                    state["u"] = torch.zeros_like(p)
+
+                # Retrieve the first moment and infinity norm.
+                m = state["m"]
+                u = state["u"]
+
+                # Increment the timestep.
+                state["step"] += 1
+                t = state["step"]
+
+                # Update the first moment (exponential moving average).
+                m.mul_(beta1).add_(grad, alpha=1.0 - beta1)
+
+                # Update the exponentially weighted infinity norm.
+                u.mul_(beta2)
+                u.copy_(torch.maximum(u, grad.abs()))
+
+                # Calculate the bias-corrected learning rate.
+                alpha_t = lr / (1.0 - beta1 ** t)
+
+                # Add epsilon for numerical stability.
+                denom = u + eps
+
+                # Update the model parameters.
+                p.addcdiv_(
+                    m,
+                    denom,
+                    value=-alpha_t
+                )
+
+        return loss
+

@@ -21,6 +21,7 @@ python scaffold.py
 - [x] **9.** train_curve
 - [x] **10.** best_of_grid
 - [x] **11.** compare_optimizers
+- [x] **12.** bias_correction_sweep
 
 ---
 

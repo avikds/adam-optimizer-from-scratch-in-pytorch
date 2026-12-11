@@ -924,3 +924,95 @@ def compare_optimizers(
 
     return results
 
+# Step 12 - bias_correction_sweep
+def bias_correction_sweep(
+    model_fn,
+    X,
+    y,
+    loss_fn,
+    beta2s,
+    lrs,
+    steps,
+    beta1=0.9,
+    batch_size=128,
+    seed=0
+):
+    """Compare Adam with and without bias correction.
+
+    Evaluates every combination of beta2, learning rate, and
+    bias-correction setting.
+
+    Args:
+        model_fn: Function that creates a new model.
+        X: Input feature tensor.
+        y: Target tensor.
+        loss_fn: Loss function used for training and evaluation.
+        beta2s: Iterable of beta2 values to evaluate.
+        lrs: Iterable of learning rates to evaluate.
+        steps: Number of training iterations per experiment.
+        beta1: Exponential decay rate for the first moment.
+        batch_size: Number of samples per minibatch.
+        seed: Random seed for reproducibility.
+
+    Returns:
+        A dictionary mapping (beta2, lr, corrected) to
+        (worst, final), where:
+
+            worst: Largest minibatch loss, or math.inf if any
+                   training loss is non-finite.
+
+            final: Full-dataset evaluation loss after training.
+    """
+
+    # Store the results of every experiment.
+    results = {}
+
+    # Iterate through beta2 values.
+    for beta2 in beta2s:
+
+        # Iterate through candidate learning rates.
+        for lr in lrs:
+
+            # Compare Adam with and without bias correction.
+            for corrected in (True, False):
+
+                # Construct the Adam optimizer with the current settings.
+                make_opt = lambda params: Adam(
+                    params,
+                    lr=lr,
+                    betas=(beta1, beta2),
+                    bias_correction=corrected
+                )
+
+                # Train the model using the reproducible training loop.
+                model, losses = train_curve(
+                    model_fn,
+                    make_opt,
+                    X,
+                    y,
+                    loss_fn,
+                    steps,
+                    batch_size=batch_size,
+                    seed=seed
+                )
+
+                # Determine the worst minibatch loss.
+                # Any non-finite loss makes the worst score infinite.
+                if losses and all(math.isfinite(loss) for loss in losses):
+                    worst = max(losses)
+                else:
+                    worst = math.inf
+
+                # Evaluate the trained model on the complete dataset.
+                final = full_loss(
+                    model,
+                    X,
+                    y,
+                    loss_fn
+                )
+
+                # Store results using the required tuple as the key.
+                results[(beta2, lr, corrected)] = (worst, final)
+
+    return results
+

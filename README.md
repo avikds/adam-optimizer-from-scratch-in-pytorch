@@ -19,6 +19,7 @@ python scaffold.py
 - [x] **7.** ParameterAverage
 - [x] **8.** make_sparse_bow
 - [x] **9.** train_curve
+- [x] **10.** best_of_grid
 
 ---
 

@@ -707,3 +707,122 @@ def train_curve(
 
     return model, losses
 
+# Step 10 - best_of_grid
+def full_loss(model, X, y, loss_fn):
+    """Evaluate the loss over the entire dataset without computing gradients.
+
+    The model is temporarily switched to evaluation mode, disabling
+    dropout and other training-specific behavior. Its original mode
+    is restored after evaluation.
+
+    Args:
+        model: PyTorch model to evaluate.
+        X: Complete input feature tensor.
+        y: Complete target tensor.
+        loss_fn: Loss function used for evaluation.
+
+    Returns:
+        The full-dataset loss as a Python float.
+    """
+
+    # Remember the model's original training/evaluation mode.
+    was_training = model.training
+
+    try:
+        # Disable training-specific behavior such as dropout.
+        model.eval()
+
+        # Evaluate without constructing an autograd computation graph.
+        with torch.no_grad():
+            loss = loss_fn(model(X), y)
+
+        # Convert the loss to a Python float.
+        return float(loss.item()) if isinstance(loss, torch.Tensor) else float(loss)
+
+    finally:
+        # Restore the model's original mode, even if evaluation fails.
+        model.train(was_training)
+
+
+def best_of_grid(
+    model_fn,
+    make_opt,
+    lrs,
+    X,
+    y,
+    loss_fn,
+    steps,
+    batch_size=128,
+    seed=0,
+    lr_decay=False
+):
+    """Find the best learning rate for an optimizer using a learning-rate grid.
+
+    Each learning rate is evaluated using the same initial model weights
+    and the same sequence of minibatches.
+
+    Args:
+        model_fn: Function that creates a new model.
+        make_opt: Function that creates an optimizer using
+            make_opt(params, lr).
+        lrs: Iterable of candidate learning rates.
+        X: Input feature tensor.
+        y: Target tensor.
+        loss_fn: Loss function used for training and evaluation.
+        steps: Number of training iterations.
+        batch_size: Number of samples per minibatch.
+        seed: Random seed for reproducibility.
+        lr_decay: Whether to apply learning-rate decay.
+
+    Returns:
+        A tuple (best_lr, best_score, scores), where:
+            best_lr: Learning rate with the lowest evaluation loss.
+            best_score: Lowest evaluation loss.
+            scores: Dictionary mapping each learning rate to its score.
+                    Non-finite scores are treated as infinity.
+    """
+
+    # Store the evaluation score for each learning rate.
+    scores = {}
+
+    # Initialize the best result.
+    best_lr = None
+    best_score = math.inf
+
+    # Evaluate every candidate learning rate.
+    for lr in lrs:
+
+        # Train a fresh model with the current learning rate.
+        # train_curve resets the random seed, ensuring identical
+        # initialization and minibatch sequences across experiments.
+        model, _ = train_curve(
+            model_fn,
+            lambda params, lr=lr: make_opt(params, lr),
+            X,
+            y,
+            loss_fn,
+            steps,
+            batch_size=batch_size,
+            seed=seed,
+            lr_decay=lr_decay
+        )
+
+        # Evaluate the trained model on the complete dataset.
+        score = full_loss(model, X, y, loss_fn)
+
+        # Treat NaN and infinite scores as infinitely bad.
+        if not math.isfinite(score):
+            score = math.inf
+
+        # Record the score for this learning rate.
+        scores[lr] = score
+
+        # Update the best result.
+        # Using strict comparison preserves the first learning rate
+        # when multiple learning rates produce identical scores.
+        if best_lr is None or score < best_score:
+            best_lr = lr
+            best_score = score
+
+    return best_lr, best_score, scores
+

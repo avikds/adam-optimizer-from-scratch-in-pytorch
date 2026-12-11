@@ -620,3 +620,90 @@ def make_sparse_bow(n, d=2000, words=30, seed=0):
 
     return X, y
 
+# Step 9 - train_curve
+def train_curve(
+    model_fn,
+    make_opt,
+    X,
+    y,
+    loss_fn,
+    steps,
+    batch_size=128,
+    seed=0,
+    lr_decay=False
+):
+    """Train a model using seeded initialization and reproducible minibatches.
+
+    Args:
+        model_fn: Function that creates and returns a new model.
+        make_opt: Function that creates an optimizer from model parameters.
+        X: Input feature tensor.
+        y: Target label tensor.
+        loss_fn: Loss function used for training.
+        steps: Number of training iterations.
+        batch_size: Number of samples per minibatch.
+        seed: Random seed for reproducibility.
+        lr_decay: Whether to decay the learning rate by 1/sqrt(t).
+
+    Returns:
+        A tuple (model, losses), containing the trained model and
+        a list of scalar loss values recorded at every training step.
+    """
+
+    # Set the global random seed before model initialization.
+    # This ensures every optimizer starts with identical model weights.
+    torch.manual_seed(seed)
+
+    # Initialize the model and optimizer.
+    model = model_fn()
+    opt = make_opt(model.parameters())
+
+    # Keep the model in training mode (important for dropout).
+    model.train()
+
+    # Save the initial learning rate of every parameter group.
+    initial_lrs = [
+        group["lr"] for group in opt.param_groups
+    ]
+
+    # Create a separate generator for reproducible minibatch sampling.
+    g = torch.Generator().manual_seed(seed)
+
+    # Store the training loss at every iteration.
+    losses = []
+
+    # Perform the requested number of training steps.
+    for t in range(1, steps + 1):
+
+        # Apply optional learning-rate decay.
+        if lr_decay:
+            for group, initial_lr in zip(opt.param_groups, initial_lrs):
+                group["lr"] = initial_lr / math.sqrt(t)
+
+        # Sample minibatch indices with replacement.
+        # Every optimizer using the same seed receives identical minibatches.
+        idx = torch.randint(
+            0,
+            len(X),
+            (batch_size,),
+            generator=g
+        )
+
+        # Compute predictions and the minibatch loss.
+        predictions = model(X[idx])
+        loss = loss_fn(predictions, y[idx])
+
+        # Record the loss as a Python float.
+        losses.append(loss.item())
+
+        # Clear previously accumulated gradients.
+        opt.zero_grad()
+
+        # Compute gradients through backpropagation.
+        loss.backward()
+
+        # Update model parameters.
+        opt.step()
+
+    return model, losses
+

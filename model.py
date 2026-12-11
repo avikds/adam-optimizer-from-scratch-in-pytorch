@@ -101,3 +101,70 @@ def adam_step(theta, grad, m, v, t, lr=1e-3, beta1=0.9, beta2=0.999, eps=1e-8):
 
     return theta_new, m_new, v_new
 
+# Step 3 - effective_steps
+import math
+
+
+def effective_steps(grads, lr=1e-3, beta1=0.9, beta2=0.999):
+    """Calculate the absolute elementwise size of Adam's update at each timestep.
+
+    The calculation uses bias-corrected moment estimates and epsilon = 0.
+    Elements with zero second-moment estimates are assigned a step size of 0.
+
+    Args:
+        grads: Gradient tensor of shape (T, ...).
+        lr: Learning rate.
+        beta1: Exponential decay rate for the first moment.
+        beta2: Exponential decay rate for the second moment.
+
+    Returns:
+        A tensor with the same shape as grads containing the
+        absolute parameter update sizes at every timestep.
+    """
+
+    # Obtain the biased and bias-corrected moment estimates.
+    _, _, m_hat, v_hat = moment_estimates(grads, beta1, beta2)
+
+    # Identify elements with nonzero second-moment estimates.
+    nonzero_mask = v_hat > 0
+
+    # Replace zero denominators temporarily to avoid division by zero.
+    safe_v_hat = torch.where(
+        nonzero_mask,
+        v_hat,
+        torch.ones_like(v_hat)
+    )
+
+    # Calculate the absolute Adam update size (epsilon = 0).
+    steps = lr * torch.abs(m_hat) / torch.sqrt(safe_v_hat)
+
+    # Assign zero step size wherever the second moment is zero.
+    return torch.where(
+        nonzero_mask,
+        steps,
+        torch.zeros_like(steps)
+    )
+
+
+def step_bound(lr, beta1, beta2):
+    """Calculate the theoretical upper bound on Adam's step size.
+
+    Args:
+        lr: Learning rate.
+        beta1: Exponential decay rate for the first moment.
+        beta2: Exponential decay rate for the second moment.
+
+    Returns:
+        The theoretical upper bound as a float.
+    """
+
+    # Calculate the terms used in the theoretical bound.
+    numerator = 1.0 - beta1
+    denominator = math.sqrt(1.0 - beta2)
+
+    # Apply the paper's piecewise upper-bound formula.
+    if numerator > denominator:
+        return float(lr * numerator / denominator)
+
+    return float(lr)
+

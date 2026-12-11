@@ -14,6 +14,7 @@ python scaffold.py
 - [x] **2.** adam_step
 - [x] **3.** effective_steps
 - [x] **4.** Adam
+- [x] **5.** AdaGrad
 
 ---
 

@@ -295,3 +295,96 @@ class Adam(torch.optim.Optimizer):
 
         return loss
 
+# Step 5 - AdaGrad
+class AdaGrad(torch.optim.Optimizer):
+    def __init__(self, params, lr=1e-2, eps=1e-10):
+        """Initialize AdaGrad with the specified hyperparameters.
+
+        Args:
+            params: Iterable of parameters to optimize.
+            lr: Learning rate.
+            eps: Small constant for numerical stability.
+        """
+
+        if lr < 0.0:
+            raise ValueError("Learning rate must be non-negative.")
+
+        if eps < 0.0:
+            raise ValueError("Epsilon must be non-negative.")
+
+        # Store hyperparameters as parameter-group defaults.
+        defaults = dict(
+            lr=lr,
+            eps=eps
+        )
+
+        super().__init__(params, defaults)
+
+    @torch.no_grad()
+    def step(self, closure=None):
+        """Perform one AdaGrad optimization step.
+
+        Accumulates squared gradients and updates each parameter using
+        the square root of its accumulated squared-gradient sum.
+
+        Args:
+            closure: Optional closure that reevaluates the model
+                and returns the loss.
+
+        Returns:
+            The loss returned by the closure, or None if no closure
+            was provided.
+        """
+
+        # Evaluate the closure with gradients enabled, if provided.
+        loss = None
+
+        if closure is not None:
+            with torch.enable_grad():
+                loss = closure()
+
+        # Iterate through all parameter groups.
+        for group in self.param_groups:
+            lr = group["lr"]
+            eps = group["eps"]
+
+            # Process each parameter in the current group.
+            for p in group["params"]:
+
+                # Skip parameters without gradients.
+                if p.grad is None:
+                    continue
+
+                grad = p.grad
+
+                if grad.is_sparse:
+                    raise RuntimeError(
+                        "AdaGrad does not support sparse gradients."
+                    )
+
+                # Retrieve the optimizer state for this parameter.
+                state = self.state[p]
+
+                # Initialize the accumulated squared-gradient sum.
+                if len(state) == 0:
+                    state["sum"] = torch.zeros_like(p)
+
+                # Accumulate the squared gradients.
+                state["sum"].addcmul_(
+                    grad,
+                    grad,
+                    value=1.0
+                )
+
+                # Compute the denominator.
+                std = state["sum"].sqrt().add_(eps)
+
+                # Update the parameters.
+                p.addcdiv_(
+                    grad,
+                    std,
+                    value=-lr
+                )
+
+        return loss
+

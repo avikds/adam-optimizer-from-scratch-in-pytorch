@@ -826,3 +826,101 @@ def best_of_grid(
 
     return best_lr, best_score, scores
 
+# Step 11 - compare_optimizers
+# Map optimizer names to their corresponding constructors.
+# The order of this dictionary determines the default comparison order.
+
+OPTIMIZERS = {
+    "Adam": lambda params, lr: Adam(params, lr=lr),
+
+    "AdaGrad": lambda params, lr: AdaGrad(params, lr=lr),
+
+    "RMSProp": lambda params, lr: torch.optim.RMSprop(
+        params,
+        lr=lr,
+        alpha=0.99
+    ),
+
+    "SGD Nesterov": lambda params, lr: torch.optim.SGD(
+        params,
+        lr=lr,
+        momentum=0.9,
+        nesterov=True
+    )
+}
+
+
+def compare_optimizers(
+    model_fn,
+    X,
+    y,
+    loss_fn,
+    lrs,
+    steps,
+    names=None,
+    adam_decay=False,
+    batch_size=128,
+    seed=0
+):
+    """Compare optimizers using independently tuned learning rates.
+
+    Each optimizer is evaluated using the same model initialization,
+    training data, learning-rate grid, and minibatch sequence.
+
+    Args:
+        model_fn: Function that creates a new model.
+        X: Input feature tensor.
+        y: Target label tensor.
+        loss_fn: Loss function used during training and evaluation.
+        lrs: Candidate learning rates to evaluate.
+        steps: Number of training iterations.
+        names: Names of optimizers to compare. Uses all available
+            optimizers in dictionary order if None.
+        adam_decay: Whether to apply 1/sqrt(t) learning-rate decay
+            to Adam only.
+        batch_size: Number of samples per minibatch.
+        seed: Random seed for reproducibility.
+
+    Returns:
+        A dictionary mapping each optimizer name to its
+        (best_learning_rate, best_score) tuple.
+    """
+
+    # Use all optimizers in their predefined order if names is None.
+    if names is None:
+        names = list(OPTIMIZERS.keys())
+
+    # Store the best result for each optimizer.
+    results = {}
+
+    # Compare each requested optimizer.
+    for name in names:
+
+        # Retrieve the optimizer constructor.
+        if name not in OPTIMIZERS:
+            raise ValueError(f"Unknown optimizer: {name}")
+
+        make_opt = OPTIMIZERS[name]
+
+        # Apply learning-rate decay only to Adam when requested.
+        use_decay = (name == "Adam" and adam_decay)
+
+        # Find the best learning rate using the existing grid-search function.
+        best_lr, best_score, _ = best_of_grid(
+            model_fn,
+            make_opt,
+            lrs,
+            X,
+            y,
+            loss_fn,
+            steps,
+            batch_size=batch_size,
+            seed=seed,
+            lr_decay=use_decay
+        )
+
+        # Store the best learning rate and corresponding evaluation score.
+        results[name] = (best_lr, best_score)
+
+    return results
+

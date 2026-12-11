@@ -168,3 +168,130 @@ def step_bound(lr, beta1, beta2):
 
     return float(lr)
 
+# Step 4 - Adam
+class Adam(torch.optim.Optimizer):
+    def __init__(
+        self,
+        params,
+        lr=1e-3,
+        betas=(0.9, 0.999),
+        eps=1e-8,
+        bias_correction=True
+    ):
+        """Initialize the Adam optimizer with the specified hyperparameters."""
+
+        # Validate the hyperparameters.
+        if lr < 0.0:
+            raise ValueError("Learning rate must be non-negative.")
+
+        if eps < 0.0:
+            raise ValueError("Epsilon must be non-negative.")
+
+        beta1, beta2 = betas
+
+        if not 0.0 <= beta1 < 1.0:
+            raise ValueError("beta1 must be in the range [0, 1).")
+
+        if not 0.0 <= beta2 < 1.0:
+            raise ValueError("beta2 must be in the range [0, 1).")
+
+        # Store hyperparameters as parameter-group defaults.
+        defaults = dict(
+            lr=lr,
+            betas=betas,
+            eps=eps,
+            bias_correction=bias_correction
+        )
+
+        super().__init__(params, defaults)
+
+    @torch.no_grad()
+    def step(self, closure=None):
+        """Perform one Adam optimization step for all parameters with gradients.
+
+        Uses the paper's faster computation order, combining bias
+        correction into a single scalar learning-rate adjustment.
+
+        Args:
+            closure: Optional closure that reevaluates the model and
+                returns the loss.
+
+        Returns:
+            The loss returned by the closure, or None if no closure
+            was provided.
+        """
+
+        # Evaluate the closure with gradients enabled, if provided.
+        loss = None
+
+        if closure is not None:
+            with torch.enable_grad():
+                loss = closure()
+
+        # Iterate through all parameter groups.
+        for group in self.param_groups:
+            lr = group["lr"]
+            beta1, beta2 = group["betas"]
+            eps = group["eps"]
+            bias_correction = group["bias_correction"]
+
+            # Process each parameter in the current group.
+            for p in group["params"]:
+
+                # Skip parameters without gradients.
+                if p.grad is None:
+                    continue
+
+                grad = p.grad
+
+                if grad.is_sparse:
+                    raise RuntimeError(
+                        "Adam does not support sparse gradients."
+                    )
+
+                # Retrieve the optimizer state for this parameter.
+                state = self.state[p]
+
+                # Initialize state on the first optimization step.
+                if len(state) == 0:
+                    state["step"] = 0
+                    state["m"] = torch.zeros_like(p)
+                    state["v"] = torch.zeros_like(p)
+
+                # Retrieve the first and second moment estimates.
+                m = state["m"]
+                v = state["v"]
+
+                # Increment the timestep.
+                state["step"] += 1
+                t = state["step"]
+
+                # Update the first moment (gradient moving average).
+                m.mul_(beta1).add_(grad, alpha=1.0 - beta1)
+
+                # Update the second moment (squared-gradient moving average).
+                v.mul_(beta2).addcmul_(
+                    grad, grad, value=1.0 - beta2
+                )
+
+                # Calculate the effective learning rate.
+                if bias_correction:
+                    alpha_t = (
+                        lr
+                        * math.sqrt(1.0 - beta2 ** t)
+                        / (1.0 - beta1 ** t)
+                    )
+                else:
+                    alpha_t = lr
+
+                # Apply the Adam parameter update.
+                denom = v.sqrt().add_(eps)
+
+                p.addcdiv_(
+                    m,
+                    denom,
+                    value=-alpha_t
+                )
+
+        return loss
+

@@ -13,6 +13,7 @@ python scaffold.py
 - [x] **1.** moment_estimates
 - [x] **2.** adam_step
 - [x] **3.** effective_steps
+- [x] **4.** Adam
 
 ---
 

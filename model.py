@@ -506,3 +506,59 @@ class AdaMax(torch.optim.Optimizer):
 
         return loss
 
+# Step 7 - ParameterAverage
+class ParameterAverage:
+    def __init__(self, params, beta=0.999):
+        """Initialize an exponential moving average of model parameters.
+
+        Args:
+            params: Iterable of model parameters.
+            beta: Exponential decay rate for the moving average.
+        """
+
+        if not 0.0 <= beta < 1.0:
+            raise ValueError("beta must be in the range [0, 1).")
+
+        # Store the parameters as a list.
+        self.params = list(params)
+
+        # Store the decay rate and initialize the timestep.
+        self.beta = beta
+        self.t = 0
+
+        # Maintain one zero-initialized moving average per parameter.
+        # This public attribute is also accessed by Deep-ML's tests.
+        self.avg = [
+            torch.zeros_like(p) for p in self.params
+        ]
+
+    @torch.no_grad()
+    def update(self):
+        """Update the exponential moving average of each parameter."""
+
+        # Increment the timestep.
+        self.t += 1
+
+        # Update the moving average of every parameter.
+        for avg, param in zip(self.avg, self.params):
+            avg.mul_(self.beta).add_(
+                param,
+                alpha=1.0 - self.beta
+            )
+
+    @torch.no_grad()
+    def averaged(self):
+        """Return bias-corrected parameter averages as new tensors."""
+
+        # Return copies of the averages before any updates.
+        if self.t == 0:
+            return [avg.clone() for avg in self.avg]
+
+        # Calculate the bias-correction factor.
+        correction = 1.0 - self.beta ** self.t
+
+        # Return bias-corrected copies without modifying stored averages.
+        return [
+            avg / correction for avg in self.avg
+        ]
+

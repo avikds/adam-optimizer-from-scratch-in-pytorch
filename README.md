@@ -16,6 +16,7 @@ python scaffold.py
 - [x] **4.** Adam
 - [x] **5.** AdaGrad
 - [x] **6.** AdaMax
+- [x] **7.** ParameterAverage
 
 ---
 

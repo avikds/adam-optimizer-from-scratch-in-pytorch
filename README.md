@@ -17,6 +17,7 @@ python scaffold.py
 - [x] **5.** AdaGrad
 - [x] **6.** AdaMax
 - [x] **7.** ParameterAverage
+- [x] **8.** make_sparse_bow
 
 ---
 

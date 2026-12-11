@@ -66,3 +66,38 @@ def moment_estimates(grads, beta1=0.9, beta2=0.999):
         torch.stack(v_hat_values)
     )
 
+# Step 2 - adam_step
+def adam_step(theta, grad, m, v, t, lr=1e-3, beta1=0.9, beta2=0.999, eps=1e-8):
+    """Perform one Adam optimization step at timestep t.
+
+    Args:
+        theta: Current parameter tensor.
+        grad: Gradient tensor at the current parameters.
+        m: Previous first-moment estimate.
+        v: Previous second-moment estimate.
+        t: Current timestep, starting at 1.
+        lr: Learning rate.
+        beta1: Exponential decay rate for the first moment.
+        beta2: Exponential decay rate for the second moment.
+        eps: Small constant for numerical stability.
+
+    Returns:
+        A tuple (theta_new, m_new, v_new) containing the updated
+        parameters and the new first and second moment estimates.
+    """
+
+    # Update the first moment (exponential moving average of gradients).
+    m_new = beta1 * m + (1.0 - beta1) * grad
+
+    # Update the second moment (exponential moving average of squared gradients).
+    v_new = beta2 * v + (1.0 - beta2) * grad.square()
+
+    # Correct the bias introduced by initializing the moments at zero.
+    m_hat = m_new / (1.0 - beta1 ** t)
+    v_hat = v_new / (1.0 - beta2 ** t)
+
+    # Update parameters using the bias-corrected moment estimates.
+    theta_new = theta - lr * m_hat / (torch.sqrt(v_hat) + eps)
+
+    return theta_new, m_new, v_new
+

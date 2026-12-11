@@ -11,6 +11,7 @@ python scaffold.py
 ## Steps
 
 - [x] **1.** moment_estimates
+- [x] **2.** adam_step
 
 ---
 
